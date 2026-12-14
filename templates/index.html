@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b14" />
+  <title>Smart Home Security — Intelligent Home Protection System</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="top-header">
+      <div class="brand-block">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            <path d="m9 12 2 2 4-4" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">SMART HOME SECURITY</h1>
+          <p class="brand-subtitle">Intelligent Home Protection System</p>
+        </div>
+      </div>
+
+      <div class="header-telemetry">
+        <div id="esp32-pill" class="status-pill status-pill--danger" role="status" aria-live="polite">
+          <span class="status-dot"></span>
+          <svg class="pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="4" y="4" width="16" height="16" rx="2" />
+            <rect x="9" y="9" width="6" height="6" />
+            <path d="M15 2v2M9 2v2M15 20v2M9 20v2M2 15h2M2 9h2M20 15h2M20 9h2" />
+          </svg>
+          <span id="esp32-status-text">ESP32 Disconnected</span>
+        </div>
+
+        <div id="wifi-pill" class="status-pill status-pill--danger">
+          <svg class="pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+            <path d="M1.42 9a16 16 0 0 1 21.16 0" />
+            <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+            <line x1="12" y1="20" x2="12.01" y2="20" />
+          </svg>
+          <span id="wifi-status-text">Wi-Fi Disconnected</span>
+        </div>
+
+        <div class="clock-pill" aria-label="Current date and time">
+          <svg class="pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <polyline points="12 6 12 12 16 14" />
+          </svg>
+          <div class="clock-text">
+            <span id="current-time">--:--:--</span>
+            <span id="current-date">--- --, ----</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Offline / Disconnection Banner -->
+    <div id="disconnect-banner" class="alert-banner alert-banner--danger" role="alert">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+        <line x1="12" y1="9" x2="12" y2="13" />
+        <line x1="12" y1="17" x2="12.01" y2="17" />
+      </svg>
+      <div class="alert-banner__content">
+        <strong>ESP32 Hardware Disconnected</strong>
+        <span id="disconnect-detail">Waiting for live telemetry from ESP32 DevKit V1 over Wi-Fi. Security commands require an active controller connection.</span>
+      </div>
+    </div>
+
+    <!-- Action Warning Banner (e.g. PLEASE CLOSE THE DOOR) -->
+    <div id="action-warning-banner" class="alert-banner alert-banner--amber hidden" role="alert">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10" />
+        <line x1="12" y1="8" x2="12" y2="12" />
+        <line x1="12" y1="16" x2="12.01" y2="16" />
+      </svg>
+      <div class="alert-banner__content">
+        <strong id="action-warning-title">PLEASE CLOSE THE DOOR</strong>
+        <span id="action-warning-subtitle">Security monitoring cannot be enabled while the door is open. Close the door and try again.</span>
+      </div>
+      <button type="button" id="dismiss-warning-btn" class="banner-close" aria-label="Dismiss warning">&times;</button>
+    </div>
+
+    <main class="dashboard-main">
+      <!-- Main Security Status & Control Section -->
+      <section id="security-hero-card" class="card hero-card hero-card--home" aria-labelledby="mode-heading">
+        <div class="hero-top">
+          <div class="hero-mode-info">
+            <div id="mode-icon-wrap" class="mode-icon-wrap mode-icon-wrap--home" aria-hidden="true">
+              <svg id="mode-shield-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <path d="M9 12h6" />
+              </svg>
+            </div>
+            <div>
+              <div class="mode-eyebrow">
+                <span id="mode-indicator-badge" class="mode-badge mode-badge--home">STANDBY</span>
+                <span id="oled-indicator" class="oled-chip">OLED: OFF</span>
+              </div>
+              <h2 id="mode-heading" class="mode-title">HOME MODE</h2>
+              <p id="mode-description" class="mode-description">Security monitoring is disabled.</p>
+            </div>
+          </div>
+
+          <div class="hero-meta">
+            <div class="meta-item">
+              <span class="meta-label">Controller IP</span>
+              <span id="esp32-ip" class="meta-value">--</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Last Telemetry</span>
+              <span id="last-seen" class="meta-value">Never</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="control-actions">
+          <button type="button" id="btn-enable" class="control-btn control-btn--enable">
+            <span class="btn-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <path d="m9 12 2 2 4-4" />
+              </svg>
+            </span>
+            <span class="btn-text">
+              <span class="btn-label">ENABLE SENSORS</span>
+              <span class="btn-sublabel">Arm Hall &amp; Vibration monitoring</span>
+            </span>
+          </button>
+
+          <button type="button" id="btn-disable" class="control-btn control-btn--disable">
+            <span class="btn-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <line x1="9" y1="9" x2="15" y2="15" />
+                <line x1="15" y1="9" x2="9" y2="15" />
+              </svg>
+            </span>
+            <span class="btn-text">
+              <span class="btn-label">DISABLE SENSORS</span>
+              <span class="btn-sublabel">Disarm system &amp; silence alarm</span>
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Live Sensor Monitoring Cards -->
+      <section class="grid-two" aria-label="Live sensor monitoring">
+        <!-- Hall Effect Sensor Card -->
+        <article id="door-card" class="card sensor-card">
+          <div class="card-header">
+            <div class="card-title-group">
+              <div id="door-icon-box" class="sensor-icon sensor-icon--neutral" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M13 4h3a2 2 0 0 1 2 2v14" />
+                  <path d="M2 20h3" />
+                  <path d="M13 20h9" />
+                  <path d="M10 12v.01" />
+                  <path d="M13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z" />
+                </svg>
+              </div>
+              <div>
+                <h3 class="card-title">Door Status</h3>
+                <p class="card-subtitle">A3144 Hall Effect Sensor</p>
+              </div>
+            </div>
+            <span id="door-monitor-badge" class="chip chip--neutral">Monitoring Off</span>
+          </div>
+
+          <div class="sensor-readout">
+            <div class="readout-main">
+              <span id="door-indicator-dot" class="indicator-dot indicator-dot--neutral"></span>
+              <span id="door-status-value" class="readout-value">WAITING</span>
+            </div>
+            <p id="door-status-hint" class="readout-hint">Waiting for ESP32 sensor reading.</p>
+          </div>
+        </article>
+
+        <!-- Vibration Sensor Card -->
+        <article id="vibration-card" class="card sensor-card">
+          <div class="card-header">
+            <div class="card-title-group">
+              <div id="vibration-icon-box" class="sensor-icon sensor-icon--neutral" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                </svg>
+              </div>
+              <div>
+                <h3 class="card-title">Vibration Detection</h3>
+                <p class="card-subtitle">SW-420 Vibration Sensor</p>
+              </div>
+            </div>
+            <span id="vibration-monitor-badge" class="chip chip--neutral">Monitoring Off</span>
+          </div>
+
+          <div class="sensor-readout">
+            <div class="readout-main">
+              <span id="vibration-indicator-dot" class="indicator-dot indicator-dot--neutral"></span>
+              <span id="vibration-status-value" class="readout-value">WAITING</span>
+            </div>
+            <p id="vibration-status-hint" class="readout-hint">Waiting for ESP32 sensor reading.</p>
+          </div>
+        </article>
+      </section>
+
+      <!-- Alarm & Buzzer Status Cards -->
+      <section class="grid-two" aria-label="Alarm and buzzer status">
+        <!-- Alarm Status Card -->
+        <article id="alarm-card" class="card alarm-card alarm-card--secure">
+          <div class="card-header">
+            <div class="card-title-group">
+              <div id="alarm-icon-box" class="sensor-icon sensor-icon--green" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+              </div>
+              <div>
+                <h3 class="card-title">Alarm Status</h3>
+                <p class="card-subtitle">Anti-Theft Alert Engine</p>
+              </div>
+            </div>
+            <span id="alarm-latch-badge" class="chip chip--green">Secure</span>
+          </div>
+
+          <div class="sensor-readout">
+            <div class="readout-main">
+              <span id="alarm-indicator-dot" class="indicator-dot indicator-dot--green"></span>
+              <span id="alarm-status-value" class="readout-value">SYSTEM SECURE</span>
+            </div>
+            <p id="alarm-status-hint" class="readout-hint">Buzzer: OFF &bull; No active intrusion alerts.</p>
+          </div>
+        </article>
+
+        <!-- Buzzer Status Card -->
+        <article id="buzzer-card" class="card buzzer-card">
+          <div class="card-header">
+            <div class="card-title-group">
+              <div id="buzzer-icon-box" class="sensor-icon sensor-icon--green" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                </svg>
+              </div>
+              <div>
+                <h3 class="card-title">Buzzer Status</h3>
+                <p class="card-subtitle">3V Passive Buzzer Driver</p>
+              </div>
+            </div>
+            <span id="buzzer-chip" class="chip chip--green">Silent</span>
+          </div>
+
+          <div class="sensor-readout">
+            <div class="readout-main">
+              <span id="buzzer-indicator-dot" class="indicator-dot indicator-dot--green"></span>
+              <span id="buzzer-status-value" class="readout-value">BUZZER: OFF</span>
+            </div>
+            <p id="buzzer-status-hint" class="readout-hint">Siren remains off until an intrusion alert occurs in AWAY MODE.</p>
+          </div>
+        </article>
+      </section>
+
+      <!-- Mobile Push Notifications (FCM) Card -->
+      <section class="card push-card" aria-labelledby="push-heading">
+        <div class="push-header">
+          <div class="card-title-group">
+            <div id="push-icon-box" class="sensor-icon sensor-icon--neutral" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="7" y="2" width="10" height="20" rx="2" ry="2" />
+                <line x1="12" y1="18" x2="12.01" y2="18" />
+              </svg>
+            </div>
+            <div>
+              <h3 id="push-heading" class="card-title">Mobile Push Notifications (FCM)</h3>
+              <p class="card-subtitle">Background Android alerts when the dashboard is closed or phone is locked</p>
+            </div>
+          </div>
+          <span id="push-status-chip" class="chip chip--neutral">Checking...</span>
+        </div>
+
+        <div class="push-body">
+          <p id="push-status-detail" class="push-detail">
+            Checking browser Web Push capability and Firebase configuration...
+          </p>
+          <div class="push-actions">
+            <button type="button" id="btn-push-enable" class="push-btn push-btn--primary">
+              Enable Push Notifications
+            </button>
+            <button type="button" id="btn-push-test" class="push-btn push-btn--secondary hidden">
+              Send Test Alert
+            </button>
+            <button type="button" id="btn-push-disable" class="push-btn push-btn--danger hidden">
+              Disable on This Device
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Recent Security Event History -->
+      <section class="card history-card" aria-labelledby="history-heading">
+        <div class="history-header">
+          <div>
+            <h3 id="history-heading" class="card-title">Security Event History</h3>
+            <p class="card-subtitle">Live audit log from ESP32 &amp; controller state transitions</p>
+          </div>
+          <div class="history-filters" role="group" aria-label="Filter event history">
+            <button type="button" class="filter-btn active" data-filter="all">All</button>
+            <button type="button" class="filter-btn" data-filter="alerts">Alerts</button>
+            <button type="button" class="filter-btn" data-filter="system">System</button>
+          </div>
+        </div>
+
+        <ul id="event-list" class="event-list">
+          <li class="event-empty">No events recorded yet. Waiting for ESP32 telemetry.</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+
+  <!-- Confirmation Dialog for Disarm -->
+  <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-desc">
+    <div class="modal-panel">
+      <div class="modal-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          <line x1="9" y1="9" x2="15" y2="15" />
+          <line x1="15" y1="9" x2="9" y2="15" />
+        </svg>
+      </div>
+      <h3 id="modal-title" class="modal-title">Disable Security Monitoring?</h3>
+      <p id="modal-desc" class="modal-desc">
+        This will immediately silence the buzzer, clear any active alerts, turn off sensor monitoring and the OLED display, and switch the system back to <strong>HOME MODE</strong>.
+      </p>
+      <div class="modal-actions">
+        <button type="button" id="modal-cancel-btn" class="modal-btn modal-btn--secondary">Cancel</button>
+        <button type="button" id="modal-confirm-btn" class="modal-btn modal-btn--danger">Disable Sensors</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+</body>
+</html>
